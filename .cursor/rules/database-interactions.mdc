@@ -1,0 +1,68 @@
+---
+alwaysApply: true
+description: Database interaction guidelines using Drizzle ORM
+---
+
+# Database Interaction Rules
+
+All database interactions MUST use Drizzle ORM schema and queries. This project uses PostgreSQL with Neon as the database provider.
+
+## Schema Location
+- Database schema is defined in [src/db/schema.ts](mdc:src/db/schema.ts)
+- Database connection is configured in [src/lib/db.ts](mdc:src/lib/db.ts)
+- Drizzle configuration is in [drizzle.config.ts](mdc:drizzle.config.ts)
+
+## Required Practices
+
+### 1. Always Import Schema Tables
+```typescript
+import { db } from '@/lib/db'
+import { decks, cards } from '@/db/schema'
+```
+
+### 2. Use Drizzle Query Builder
+- Use `db.select()`, `db.insert()`, `db.update()`, `db.delete()` methods
+- NEVER use raw SQL queries unless absolutely necessary
+- Use Drizzle's type-safe query builder for all operations
+
+### 3. Schema Tables Available
+- `decks`: Flashcard decks with userId, name, description
+- `cards`: Individual flashcards with deckId, front, back content
+
+### 4. Example Query Patterns
+```typescript
+// Select operations
+const userDecks = await db.select().from(decks).where(eq(decks.userId, userId))
+
+// Insert operations
+const newDeck = await db.insert(decks).values({
+  userId: userId,
+  name: deckName,
+  description: description
+}).returning()
+
+// Update operations
+await db.update(decks).set({ name: newName }).where(eq(decks.id, deckId))
+
+// Delete operations
+await db.delete(cards).where(eq(cards.deckId, deckId))
+```
+
+### 5. Migration Commands
+- Generate migrations: `npm run db:generate`
+- Push schema changes: `npm run db:push`
+- Run migrations: `npm run db:migrate`
+- Open Drizzle Studio: `npm run db:studio`
+
+### 6. Prohibited Practices
+- ❌ Raw SQL queries with `db.execute()`
+- ❌ Direct database connections bypassing Drizzle
+- ❌ Manual SQL string concatenation
+- ❌ Using other ORMs or query builders
+
+### 7. Type Safety
+- Always use TypeScript types from Drizzle schema
+- Leverage Drizzle's type inference for query results
+- Use proper typing for insert/update operations
+
+This ensures consistency, type safety, and maintainability across all database operations in the Portuguese flashcard learning app.
