@@ -65,9 +65,10 @@ async function cleanTables() {
     
     return true;
     
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
     console.error('\n❌ Ошибка при очистке:');
-    console.error(error.message);
+    console.error(message);
     return false;
   }
 }

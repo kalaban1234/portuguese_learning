@@ -26,13 +26,13 @@ async function checkTables() {
       `);
       
       console.log('📊 Все таблицы в базе данных:');
-      result.rows.forEach((row: any, index: number) => {
+      result.rows.forEach((row: Record<string, unknown>, index: number) => {
         console.log(`   ${index + 1}. ${row.table_name} (${row.column_count} колонок)`);
       });
       
       // Проверяем таблицы телеграм бота
       const telegramTables = ['meals', 'digests', 'profiles', 'chat_logs', 'meals_draft'];
-      const existingTables = result.rows.map((row: any) => row.table_name);
+      const existingTables = result.rows.map((row: Record<string, unknown>) => row.table_name);
       
       console.log('\n🤖 Таблицы телеграм бота:');
       telegramTables.forEach(tableName => {
@@ -62,9 +62,10 @@ async function checkTables() {
     
     return true;
     
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
     console.error('\n❌ Ошибка при проверке таблиц:');
-    console.error(error.message);
+    console.error(message);
     return false;
   }
 }

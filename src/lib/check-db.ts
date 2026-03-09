@@ -21,7 +21,7 @@ export async function checkDatabase() {
     
     console.log('\n📊 Проверка таблиц подписок:');
     const expectedTables = ['users', 'workspaces', 'clients', 'plans', 'subscriptions', 'workspace_members', 'usage_counters', 'share_links'];
-    const foundTables = tables.rows.map((row: any) => row.table_name);
+    const foundTables = tables.rows.map((row: Record<string, unknown>) => row.table_name);
     
     if (foundTables.length === 0) {
       console.log('❌ Таблицы подписок не найдены');
@@ -48,7 +48,7 @@ export async function checkDatabase() {
     
     console.log('\n🤖 Существующие таблицы телеграм бота:');
     if (oldTables.rows.length > 0) {
-      oldTables.rows.forEach((row: any) => {
+      oldTables.rows.forEach((row: Record<string, unknown>) => {
         console.log(`✅ ${row.table_name}`);
       });
     } else {
@@ -65,7 +65,7 @@ export async function checkDatabase() {
       } else {
         const plansList = await db.execute(sql`SELECT code, name FROM plans ORDER BY code`);
         console.log('📋 Доступные планы:');
-        plansList.rows.forEach((plan: any) => {
+        plansList.rows.forEach((plan: Record<string, unknown>) => {
           console.log(`   • ${plan.code}: ${plan.name}`);
         });
       }
@@ -74,19 +74,20 @@ export async function checkDatabase() {
     console.log('\n🎉 Проверка завершена успешно!');
     return true;
     
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
     console.error('\n❌ Ошибка подключения к Neon:');
     
-    if (error.message.includes('DATABASE_URL is not defined')) {
+    if (typeof message === 'string' && message.includes('DATABASE_URL is not defined')) {
       console.error('🔧 DATABASE_URL не найден в .env файле');
       console.error('💡 Создайте файл .env с правильной строкой подключения к Neon');
-    } else if (error.message.includes('password authentication failed')) {
+    } else if (typeof message === 'string' && message.includes('password authentication failed')) {
       console.error('🔐 Неверный пароль или пользователь');
       console.error('💡 Проверьте credentials в DATABASE_URL');
-    } else if (error.message.includes('does not exist')) {
+    } else if (typeof message === 'string' && message.includes('does not exist')) {
       console.error('🗄️  База данных не существует');
       console.error('💡 Проверьте имя базы данных в DATABASE_URL');
-    } else if (error.message.includes('connection')) {
+    } else if (typeof message === 'string' && message.includes('connection')) {
       console.error('🌐 Проблема с сетевым подключением');
       console.error('💡 Проверьте интернет соединение и URL Neon');
     } else {

@@ -1,104 +1,151 @@
-import { auth, currentUser } from "@clerk/nextjs/server";
+import { auth } from "@clerk/nextjs/server";
 import { redirect } from "next/navigation";
+import Link from "next/link";
+
+import {
+  getUserDecksWithStats,
+  getDeckCountByUserId,
+} from "@/db/queries/deck-queries";
+import {
+  Card,
+  CardHeader,
+  CardTitle,
+  CardDescription,
+  CardContent,
+  CardFooter,
+} from "@/components/ui/card";
+import { buttonVariants } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
+import { CreateDeckDialog } from "@/components/create-deck-dialog";
+import { DeleteDeckButton } from "@/components/delete-deck-button";
+
+const formatDate = (date: Date | null) => {
+  if (!date) return "—";
+  return new Intl.DateTimeFormat("en-US", { dateStyle: "medium" }).format(date);
+};
 
 export default async function Dashboard() {
-  const { userId } = await auth();
-  
-  // Redirect to sign-in if not authenticated
+  const { userId, has } = await auth();
+
   if (!userId) {
     redirect("/");
   }
 
-  const user = await currentUser();
+  const [decksWithStats, deckCount] = await Promise.all([
+    getUserDecksWithStats(userId),
+    getDeckCountByUserId(userId),
+  ]);
+
+  const deckLimitReached =
+    !has({ feature: "unlimited_decks" }) && deckCount >= 3;
+
+  const totalCards = decksWithStats.reduce(
+    (sum, deck) => sum + deck.cardCount,
+    0
+  );
+
+  const lastUpdatedDeckDate = decksWithStats.reduce<Date | null>(
+    (latest, deck) => {
+      if (!deck.updatedAt) {
+        return latest;
+      }
+      if (!latest) {
+        return deck.updatedAt;
+      }
+      return deck.updatedAt > latest ? deck.updatedAt : latest;
+    },
+    null
+  );
 
   return (
-    <div className="min-h-screen bg-background">
-      <div className="container mx-auto px-4 py-8">
-        <div className="max-w-4xl mx-auto">
-          {/* Welcome Header */}
-          <div className="mb-8">
-            <h1 className="text-3xl font-bold text-foreground mb-2">
-              Welcome to your Dashboard
-            </h1>
-            <p className="text-muted-foreground">
-              Hello {user?.firstName || user?.emailAddresses[0]?.emailAddress}! 
-              This is your protected dashboard area.
-            </p>
+    <section className="container mx-auto max-w-6xl space-y-8 py-10">
+      <Card>
+        <CardHeader className="flex flex-col gap-6 md:flex-row md:items-center md:justify-between">
+          <div className="space-y-1">
+            <CardTitle className="text-3xl">Dashboard</CardTitle>
+            <CardDescription>
+              Manage your flashcard decks and study progress.
+            </CardDescription>
           </div>
+          <CreateDeckDialog
+            deckLimitReached={deckLimitReached}
+            canUseAI={has({ feature: "ai_flashcard_generation" })}
+          />
+        </CardHeader>
+        <CardContent className="grid gap-4 md:grid-cols-3">
+          <Card>
+            <CardHeader>
+              <CardDescription>Total Decks</CardDescription>
+              <CardTitle className="text-2xl">
+                {decksWithStats.length || 0}
+              </CardTitle>
+            </CardHeader>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardDescription>Total Cards</CardDescription>
+              <CardTitle className="text-2xl">{totalCards}</CardTitle>
+            </CardHeader>
+          </Card>
+          <Card>
+            <CardHeader>
+              <CardDescription>Last Updated</CardDescription>
+              <CardTitle className="text-2xl">
+                {formatDate(lastUpdatedDeckDate)}
+              </CardTitle>
+            </CardHeader>
+          </Card>
+        </CardContent>
+      </Card>
 
-          {/* Dashboard Cards */}
-          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6 mb-8">
-            <div className="bg-card text-card-foreground rounded-lg border p-6">
-              <h3 className="text-lg font-semibold mb-2">Profile</h3>
-              <p className="text-sm text-muted-foreground mb-4">
-                Manage your account settings and preferences.
-              </p>
-              <div className="space-y-2 text-sm">
-                <p><span className="font-medium">Name:</span> {user?.firstName} {user?.lastName}</p>
-                <p><span className="font-medium">Email:</span> {user?.emailAddresses[0]?.emailAddress}</p>
-                <p><span className="font-medium">Member since:</span> {user?.createdAt ? new Date(user.createdAt).toLocaleDateString() : 'N/A'}</p>
-              </div>
+      <Card>
+        <CardHeader>
+          <CardTitle>My Decks</CardTitle>
+          <CardDescription>
+            Review the decks you&apos;ve created and jump into a study session.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {decksWithStats.length === 0 ? (
+            <Card className="border-dashed bg-muted/30">
+              <CardHeader>
+                <CardTitle>No decks yet</CardTitle>
+                <CardDescription>
+                  Start by creating your first deck to begin studying.
+                </CardDescription>
+              </CardHeader>
+            </Card>
+          ) : (
+            <div className="grid gap-6 md:grid-cols-3">
+              {decksWithStats.map((deck) => (
+                <Link key={deck.id} href={`/decks/${deck.id}`}>
+                  <Card className="transition-colors hover:bg-muted/50 cursor-pointer h-full">
+                    <CardHeader>
+                      <CardTitle className="text-xl">{deck.name}</CardTitle>
+                      <CardDescription>{deck.description}</CardDescription>
+                    </CardHeader>
+                    <CardContent className="space-y-3 text-sm text-muted-foreground">
+                      <p>{deck.cardCount} cards</p>
+                      <p>Updated {formatDate(deck.updatedAt)}</p>
+                      <p>Ready to study</p>
+                    </CardContent>
+                    <CardFooter className="flex items-center justify-between">
+                      <DeleteDeckButton
+                        deckId={deck.id}
+                        deckName={deck.name}
+                        cardCount={deck.cardCount}
+                      />
+                      <span className={cn(buttonVariants({ variant: "secondary" }))}>
+                        Study
+                      </span>
+                    </CardFooter>
+                  </Card>
+                </Link>
+              ))}
             </div>
-
-            <div className="bg-card text-card-foreground rounded-lg border p-6">
-              <h3 className="text-lg font-semibold mb-2">Activity</h3>
-              <p className="text-sm text-muted-foreground mb-4">
-                Track your recent activity and usage.
-              </p>
-              <div className="space-y-2">
-                <div className="flex justify-between text-sm">
-                  <span>Sessions</span>
-                  <span className="font-medium">0</span>
-                </div>
-                <div className="flex justify-between text-sm">
-                  <span>Last login</span>
-                  <span className="font-medium">Now</span>
-                </div>
-              </div>
-            </div>
-
-            <div className="bg-card text-card-foreground rounded-lg border p-6">
-              <h3 className="text-lg font-semibold mb-2">Quick Actions</h3>
-              <p className="text-sm text-muted-foreground mb-4">
-                Common tasks and shortcuts.
-              </p>
-              <div className="space-y-2">
-                <button className="w-full text-left px-3 py-2 text-sm bg-secondary hover:bg-secondary/80 rounded transition-colors">
-                  Update Profile
-                </button>
-                <button className="w-full text-left px-3 py-2 text-sm bg-secondary hover:bg-secondary/80 rounded transition-colors">
-                  Settings
-                </button>
-              </div>
-            </div>
-          </div>
-
-          {/* Stats Section */}
-          <div className="bg-card text-card-foreground rounded-lg border p-6">
-            <h3 className="text-lg font-semibold mb-4">Dashboard Overview</h3>
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <div className="text-center p-4 bg-primary/5 rounded-lg">
-                <div className="text-2xl font-bold text-primary">0</div>
-                <div className="text-sm text-muted-foreground">Projects</div>
-              </div>
-              <div className="text-center p-4 bg-secondary/20 rounded-lg">
-                <div className="text-2xl font-bold text-secondary-foreground">0</div>
-                <div className="text-sm text-muted-foreground">Tasks</div>
-              </div>
-              <div className="text-center p-4 bg-accent/20 rounded-lg">
-                <div className="text-2xl font-bold text-accent-foreground">1</div>
-                <div className="text-sm text-muted-foreground">Active Users</div>
-              </div>
-              <div className="text-center p-4 bg-muted/50 rounded-lg">
-                <div className="text-2xl font-bold text-muted-foreground">100%</div>
-                <div className="text-sm text-muted-foreground">Uptime</div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
-    </div>
+          )}
+        </CardContent>
+      </Card>
+    </section>
   );
 }
-
-

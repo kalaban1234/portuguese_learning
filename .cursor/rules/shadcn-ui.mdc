@@ -1,0 +1,166 @@
+# shadcn/ui Usage Policy - ABSOLUTE REQUIREMENT
+
+## CRITICAL RULE: ONLY shadcn/ui Components Allowed
+
+**ABSOLUTELY NO CUSTOM UI COMPONENTS ARE PERMITTED IN THIS PROJECT.**
+
+Every single UI element, button, card, form, modal, dialog, input, and visual component **MUST** be built exclusively using official shadcn/ui components. Creating custom UI components, custom-styled elements, or bespoke UI primitives is **STRICTLY FORBIDDEN** and will be rejected.
+
+## Mandatory Rules
+
+### 1. Exclusive shadcn/ui Component Usage
+- **ONLY** use components from `@/components/ui/` (shadcn/ui components)
+- **NEVER** create custom React components for UI elements
+- **NEVER** use raw HTML elements with custom styling for UI
+- **NEVER** import UI components from other libraries (Material-UI, Ant Design, Chakra UI, etc.)
+- **NEVER** create wrapper components that add custom styling
+- If a component doesn't exist in shadcn/ui, add it using `npx shadcn-ui add [component-name]`
+
+### 2. Prohibited Practices - ABSOLUTELY FORBIDDEN
+The following are **STRICTLY PROHIBITED**:
+- ❌ Creating custom button components
+- ❌ Creating custom card components
+- ❌ Creating custom modal/dialog components
+- ❌ Creating custom form components
+- ❌ Creating custom input components
+- ❌ Using inline styles for UI elements
+- ❌ Creating custom CSS classes for UI components
+- ❌ Using CSS frameworks (Bootstrap, Tailwind UI, etc.) for components
+- ❌ Creating custom theme systems
+- ❌ Any form of custom UI styling or components
+
+### 3. Clerk Authentication Integration - REQUIRED PATTERN
+
+**CRITICAL**: All Clerk authentication must follow this exact pattern:
+
+#### Sign In / Sign Up Buttons
+- **MUST** use shadcn/ui `Button` component from `@/components/ui/button`
+- **MUST NOT** use Clerk's default `<SignInButton>` or `<SignUpButton>` components directly
+- **MUST** wrap Clerk functionality with shadcn/ui buttons
+
+**Correct Pattern:**
+```typescript
+import { Button } from "@/components/ui/button"
+import { SignInButton } from "@clerk/nextjs"
+
+<SignInButton mode="modal">
+  <Button>Sign In</Button>
+</SignInButton>
+```
+
+**Forbidden Pattern:**
+```typescript
+// ❌ NEVER DO THIS
+<SignInButton mode="redirect">
+  <button>Sign In</button>
+</SignInButton>
+```
+
+#### Modal Requirement
+- **MUST** use `mode="modal"` for all Clerk SignInButton and SignUpButton components
+- **MUST NOT** use `mode="redirect"` or `mode="inline"` for authentication flows
+- Clerk's modal will automatically use shadcn/ui styling when configured properly
+- All authentication flows **MUST** launch in a modal, never as inline forms or redirects
+
+**Required Implementation:**
+```typescript
+import { Button } from "@/components/ui/button"
+import { SignInButton, SignUpButton } from "@clerk/nextjs"
+
+// ✅ CORRECT - Modal mode with shadcn/ui Button
+<SignInButton mode="modal">
+  <Button variant="default">Sign In</Button>
+</SignInButton>
+
+<SignUpButton mode="modal">
+  <Button variant="secondary">Sign Up</Button>
+</SignUpButton>
+```
+
+**Forbidden Implementations:**
+```typescript
+// ❌ FORBIDDEN - Redirect mode
+<SignInButton mode="redirect">
+  <Button>Sign In</Button>
+</SignInButton>
+
+// ❌ FORBIDDEN - Inline mode
+<SignIn mode="inline" />
+
+// ❌ FORBIDDEN - Custom button styling
+<SignInButton mode="modal">
+  <button className="custom-button">Sign In</button>
+</SignInButton>
+```
+
+### 4. Styling Rules
+- **ONLY** use shadcn/ui utility classes and design tokens
+- **ONLY** use Tailwind CSS classes that are part of shadcn/ui's design system
+- **NEVER** create custom CSS files for component styling
+- **NEVER** use inline styles for UI components
+- All styling must come from shadcn/ui's built-in variants and utilities
+
+### 5. Component Extension
+If you need functionality not available in shadcn/ui:
+1. First check if shadcn/ui has a component that can be extended
+2. Use `npx shadcn-ui add [component]` to add official components
+3. Extend shadcn/ui components using composition, not by creating new components
+4. **NEVER** create a new component from scratch
+
+## Enforcement Checklist
+
+Before implementing ANY UI element, verify:
+
+- [ ] Is this component from `@/components/ui/` (shadcn/ui)?
+- [ ] Am I using shadcn/ui Button for all buttons?
+- [ ] Am I using shadcn/ui Card for all cards?
+- [ ] Am I using shadcn/ui Dialog for all modals?
+- [ ] Are Clerk auth buttons wrapped in shadcn/ui Button components?
+- [ ] Are Clerk auth flows using `mode="modal"`?
+- [ ] Am I avoiding any custom UI components?
+- [ ] Am I avoiding any custom styling for UI elements?
+- [ ] If I need a new component, have I tried adding it via `npx shadcn-ui add`?
+
+## Examples of Correct vs Forbidden Patterns
+
+### ✅ CORRECT - Using shadcn/ui Button
+```typescript
+import { Button } from "@/components/ui/button"
+
+<Button variant="default">Click Me</Button>
+```
+
+### ❌ FORBIDDEN - Custom Button
+```typescript
+// NEVER CREATE CUSTOM BUTTONS
+function CustomButton({ children }) {
+  return <button className="custom-styles">{children}</button>
+}
+```
+
+### ✅ CORRECT - Clerk with shadcn/ui Button and Modal
+```typescript
+import { Button } from "@/components/ui/button"
+import { SignInButton } from "@clerk/nextjs"
+
+<SignInButton mode="modal">
+  <Button>Sign In</Button>
+</SignInButton>
+```
+
+### ❌ FORBIDDEN - Clerk with Custom Button or Redirect
+```typescript
+// NEVER USE REDIRECT MODE
+<SignInButton mode="redirect">
+  <Button>Sign In</Button>
+</SignInButton>
+
+// NEVER USE INLINE MODE
+<SignIn mode="inline" />
+```
+
+## Final Reminder
+
+**THIS IS NOT NEGOTIABLE**: Every UI element in this project must use shadcn/ui components. There are no exceptions. If you find yourself creating custom UI, stop immediately and use shadcn/ui instead.
+
+If a requirement appears to conflict with this policy, you must find a way to implement it using shadcn/ui components. If that seems impossible, escalate the issue before creating any custom UI.

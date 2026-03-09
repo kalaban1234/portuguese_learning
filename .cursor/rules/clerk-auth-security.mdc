@@ -18,6 +18,161 @@ import { redirect } from "next/navigation"
 ### Middleware Configuration
 The app uses Clerk middleware defined in [src/middleware.ts](mdc:src/middleware.ts) that protects all routes except static files.
 
+## Authentication UI Requirements - MODAL MODE MANDATORY
+
+### CRITICAL: All Clerk Authentication Must Use Modals - NO EXCEPTIONS
+
+**ABSOLUTE REQUIREMENT**: All sign-in and sign-up functionality **MUST** launch in modals **IN ALL PLACES OF THE APPLICATION**. This rule applies to:
+- Home page authentication buttons
+- Header/navigation authentication buttons
+- Footer authentication links
+- Protected route authentication prompts
+- Any component that triggers authentication
+- Any page that requires user authentication
+- Any context where sign-in or sign-up is needed
+
+**THERE ARE NO EXCEPTIONS TO THIS RULE.** Inline forms, redirect pages, page-level authentication flows, and any other non-modal authentication patterns are **STRICTLY PROHIBITED** throughout the entire application.
+
+### Required Implementation Pattern
+
+#### Sign In Button - Modal Mode Required
+```typescript
+import { SignInButton } from "@clerk/nextjs"
+import { Button } from "@/components/ui/button"
+
+// ✅ CORRECT - Modal mode with shadcn/ui Button
+<SignInButton mode="modal">
+  <Button>Sign In</Button>
+</SignInButton>
+```
+
+#### Sign Up Button - Modal Mode Required
+```typescript
+import { SignUpButton } from "@clerk/nextjs"
+import { Button } from "@/components/ui/button"
+
+// ✅ CORRECT - Modal mode with shadcn/ui Button
+<SignUpButton mode="modal">
+  <Button variant="secondary">Sign Up</Button>
+</SignUpButton>
+```
+
+### Forbidden Patterns
+
+**NEVER USE THESE**:
+```typescript
+// ❌ FORBIDDEN - Redirect mode
+<SignInButton mode="redirect">
+  <Button>Sign In</Button>
+</SignInButton>
+
+// ❌ FORBIDDEN - Inline mode
+<SignIn mode="inline" />
+<SignUp mode="inline" />
+
+// ❌ FORBIDDEN - Page-level forms
+// Never create dedicated /sign-in or /sign-up pages that render Clerk forms inline
+```
+
+### Modal Configuration - Universal Application
+
+- **MUST** use `mode="modal"` for **ALL** `SignInButton` and `SignUpButton` components **EVERYWHERE** in the application
+- **MUST** use `mode="modal"` regardless of where the button appears (home page, header, footer, protected routes, etc.)
+- **MUST** use `mode="modal"` in all components, pages, and contexts
+- Clerk's modal will automatically handle the authentication flow
+- The modal will use shadcn/ui styling when properly configured
+- Users remain on the current page while authenticating
+- **NO EXCEPTIONS**: Every single authentication trigger must use modal mode
+
+### Integration with shadcn/ui - Universal Requirement
+
+**ALL** Clerk authentication buttons **EVERYWHERE** in the application **MUST**:
+1. Use shadcn/ui `Button` component from `@/components/ui/button`
+2. Use `mode="modal"` for **ALL** authentication flows (no exceptions)
+3. Never use Clerk's default button styling directly
+4. Apply this pattern consistently across:
+   - All pages (home, dashboard, profile, etc.)
+   - All components (headers, footers, navigation, etc.)
+   - All contexts (protected routes, public pages, etc.)
+
+**Example:**
+```typescript
+import { SignInButton, SignUpButton } from "@clerk/nextjs"
+import { Button } from "@/components/ui/button"
+
+export function AuthButtons() {
+  return (
+    <div className="flex gap-2">
+      <SignInButton mode="modal">
+        <Button variant="default">Sign In</Button>
+      </SignInButton>
+      <SignUpButton mode="modal">
+        <Button variant="secondary">Sign Up</Button>
+      </SignUpButton>
+    </div>
+  )
+}
+```
+
+### Prohibited Authentication Patterns - Universal Prohibition
+
+**NEVER DO THESE - ANYWHERE IN THE APPLICATION**:
+- ❌ Use `mode="redirect"` for authentication (prohibited in all places)
+- ❌ Use `mode="inline"` for authentication (prohibited in all places)
+- ❌ Create dedicated sign-in/sign-up pages with inline forms
+- ❌ Use Clerk's `<SignIn />` or `<SignUp />` components directly without modal wrapper
+- ❌ Implement custom authentication modals (use Clerk's built-in modal)
+- ❌ Use different authentication modes in different parts of the application
+- ❌ Make exceptions for specific pages or components (NO EXCEPTIONS ALLOWED)
+- ❌ Use redirect-based authentication in headers, footers, or navigation
+- ❌ Use inline authentication in protected routes or any other context
+
+### Enforcement Checklist - Universal Verification
+
+Before implementing **ANY** authentication UI **ANYWHERE** in the application, verify:
+
+**Modal Mode Verification:**
+- [ ] Are **ALL** SignInButton components using `mode="modal"`? (Check all pages and components)
+- [ ] Are **ALL** SignUpButton components using `mode="modal"`? (Check all pages and components)
+- [ ] Have you verified modal mode in: home page, header, footer, navigation, protected routes, and all other locations?
+- [ ] Does **EVERY** authentication trigger launch in a modal overlay?
+
+**Component Integration:**
+- [ ] Are **ALL** authentication buttons wrapped in shadcn/ui Button components?
+- [ ] Are **ALL** authentication buttons using shadcn/ui styling (not Clerk's default)?
+
+**Prohibited Patterns Check:**
+- [ ] Is there **ANY** inline authentication form anywhere? (Must be removed)
+- [ ] Are there **ANY** redirect-based authentication flows anywhere? (Must be removed)
+- [ ] Are there **ANY** page-level authentication forms? (Must be removed)
+- [ ] Have you searched the entire codebase for `mode="redirect"` or `mode="inline"`? (Must be removed)
+
+**Universal Application:**
+- [ ] Have you verified that **EVERY** place in the application uses modal mode?
+- [ ] Have you checked all components, pages, and contexts?
+- [ ] Are there **NO EXCEPTIONS** to the modal requirement?
+
+**Final Verification:**
+- [ ] Can you confirm that **100%** of authentication flows in the application use modal mode?
+- [ ] Have you tested authentication from all entry points (home, header, footer, protected routes)?
+
+### Summary: Universal Modal Requirement
+
+**CRITICAL REMINDER**: The modal requirement applies to **EVERY SINGLE PLACE** in the application where authentication is triggered. This includes but is not limited to:
+
+- ✅ Home page (`/`)
+- ✅ Dashboard page (`/dashboard`)
+- ✅ Header/navigation components
+- ✅ Footer components
+- ✅ Protected route authentication prompts
+- ✅ Any reusable authentication components
+- ✅ Any page that requires user authentication
+- ✅ Any context where sign-in or sign-up functionality is needed
+
+**THERE ARE NO EXCEPTIONS. NO COMPONENT, NO PAGE, NO CONTEXT IS EXEMPT FROM THIS RULE.**
+
+If you find yourself thinking "this is a special case" or "this should be different" - **STOP**. The answer is always: use `mode="modal"` with shadcn/ui Button components.
+
 ## Data Access Control Rules
 
 ### 1. ALWAYS Verify User Authentication

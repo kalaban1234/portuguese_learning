@@ -11,11 +11,13 @@ if (!DATABASE_URL) {
   process.exit(1);
 }
 
+const connectionString = DATABASE_URL as string;
+
 async function applyMigration() {
   console.log('🚀 Применение полной SQL миграции к Neon...\n');
   
   try {
-    const db = drizzle(DATABASE_URL);
+    const db = drizzle(connectionString);
     
     // Читаем SQL файл
     const sqlFile = join(process.cwd(), 'migrations', 'subscriptions-schema.sql');
@@ -42,7 +44,7 @@ async function applyMigration() {
     `);
     
     console.log('📊 Таблицы:');
-    tables.rows.forEach((row: any) => {
+    tables.rows.forEach((row: Record<string, unknown>) => {
       console.log(`   ✅ ${row.table_name}`);
     });
     
@@ -56,7 +58,7 @@ async function applyMigration() {
     `);
     
     console.log('\n👁️  Views:');
-    views.rows.forEach((row: any) => {
+    views.rows.forEach((row: Record<string, unknown>) => {
       console.log(`   ✅ ${row.table_name}`);
     });
     
@@ -70,7 +72,7 @@ async function applyMigration() {
     `);
     
     console.log('\n⚡ Триггеры:');
-    triggers.rows.forEach((row: any) => {
+    triggers.rows.forEach((row: Record<string, unknown>) => {
       console.log(`   ✅ ${row.trigger_name} на ${row.event_object_table}`);
     });
     
@@ -85,8 +87,8 @@ async function applyMigration() {
         ORDER BY code
       `);
       console.log('📋 Тарифные планы:');
-      plansList.rows.forEach((plan: any) => {
-        const price = plan.price_cents ? `€${(plan.price_cents / 100).toFixed(2)}` : 'Free';
+      plansList.rows.forEach((plan: Record<string, unknown>) => {
+        const price = plan.price_cents != null ? `€${(Number(plan.price_cents) / 100).toFixed(2)}` : 'Free';
         console.log(`   • ${plan.code}: ${plan.name} (${price}, ${plan.level})`);
       });
     }
@@ -98,11 +100,12 @@ async function applyMigration() {
     
     return true;
     
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
     console.error('\n❌ Ошибка при применении миграции:');
-    console.error(error.message);
+    console.error(message);
     
-    if (error.message.includes('relation') && error.message.includes('does not exist')) {
+    if (typeof message === 'string' && message.includes('relation') && message.includes('does not exist')) {
       console.error('\n💡 Возможная причина: отсутствует таблица profiles');
       console.error('   Убедитесь, что существующие таблицы телеграм бота уже созданы');
     }

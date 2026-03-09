@@ -1,0 +1,175 @@
+---
+alwaysApply: true
+description: Clerk billing for subscriptions, payments, and plan/feature-based access control
+---
+
+# Clerk Billing & Subscriptions Rules
+
+This Portuguese flashcard learning app uses **Clerk billing** for all subscriptions and payments. All billing logic, plan checks, and feature gating MUST use Clerk's billing APIs.
+
+## Plans & Features Reference
+
+### Plans
+| Plan ID | Description |
+|---------|-------------|
+| `free_user` | Free tier |
+| `plus` | Paid subscription |
+
+### Features
+| Feature ID | Description | Typical Plan |
+|------------|-------------|--------------|
+| `3_deck_limit` | User can create up to 3 decks | `free_user` |
+| `unlimited_decks` | User can create unlimited decks | `plus` |
+| `ai_flashcard_generation` | User can generate decks with AI | `plus` |
+
+## Access Control Patterns
+
+### 1. Server-Side: Use `has()` Method
+
+Use the `has()` method from `auth()` to check plan or feature access in Server Components and Server Actions.
+
+**Check by plan:**
+```typescript
+import { auth } from "@clerk/nextjs/server"
+
+export default async function Page() {
+  const { has } = await auth()
+  const hasPlusPlan = has({ plan: "plus" })
+
+  if (!hasPlusPlan) {
+    return <p>Upgrade to Plus to access this content.</p>
+  }
+
+  return <h1>Plus-only content</h1>
+}
+```
+
+**Check by feature:**
+```typescript
+import { auth } from "@clerk/nextjs/server"
+
+export default async function Page() {
+  const { has } = await auth()
+  const canUseAI = has({ feature: "ai_flashcard_generation" })
+
+  if (!canUseAI) {
+    return <p>Upgrade to Plus to generate decks with AI.</p>
+  }
+
+  return <AIDeckGenerator />
+}
+```
+
+**In Server Actions:**
+```typescript
+"use server"
+
+import { auth } from "@clerk/nextjs/server"
+
+export async function createDeckWithAI(input: CreateDeckWithAIInput) {
+  const { userId, has } = await auth()
+  if (!userId) return { error: "Unauthorized", success: false }
+
+  if (!has({ feature: "ai_flashcard_generation" })) {
+    return { error: "Upgrade to Plus to use AI deck generation", success: false }
+  }
+
+  // ... rest of action
+}
+```
+
+### 2. Client-Side: Use `<Protect>` Component
+
+Use the `<Protect>` component to conditionally render UI based on plan or feature access. Pass a `fallback` prop for users without access.
+
+**Protect by plan:**
+```tsx
+import { Protect } from "@clerk/nextjs"
+
+export default function PremiumFeature() {
+  return (
+    <Protect
+      plan="plus"
+      fallback={
+        <p>
+          Upgrade to Plus to access this feature.{" "}
+          <Link href="/pricing">View plans</Link>
+        </p>
+      }
+    >
+      <PremiumContent />
+    </Protect>
+  )
+}
+```
+
+**Protect by feature:**
+```tsx
+import { Protect } from "@clerk/nextjs"
+
+export default function AIDeckButton() {
+  return (
+    <Protect
+      feature="ai_flashcard_generation"
+      fallback={
+        <Button disabled variant="outline">
+          AI Generate (Plus only)
+        </Button>
+      }
+    >
+      <CreateDeckWithAIDialog />
+    </Protect>
+  )
+}
+```
+
+## Where to Apply Billing Checks
+
+### Deck Creation Limit (`3_deck_limit` vs `unlimited_decks`)
+- **Server Action**: In `createDeck` (lib/actions/deck-actions.ts), check deck count before insert.
+- **Logic**: If user has `3_deck_limit`, count existing decks; if ≥ 3, reject. If user has `unlimited_decks`, allow.
+- **UI**: Disable or hide "Create Deck" when limit reached; show upgrade CTA.
+
+### AI Flashcard Generation (`ai_flashcard_generation`)
+- **Server Action**: In `createDeckWithAI` (lib/actions/ai-deck-actions.ts), verify `has({ feature: "ai_flashcard_generation" })` before proceeding.
+- **UI**: Wrap AI deck creation UI (e.g., CreateDeckDialog AI option) in `<Protect feature="ai_flashcard_generation">` or check `has()` in parent and show upgrade fallback.
+
+## Pricing Page
+
+Create a dedicated pricing page using Clerk's `<PricingTable />` component:
+
+```tsx
+// app/pricing/page.tsx
+import { PricingTable } from "@clerk/nextjs"
+
+export default function PricingPage() {
+  return (
+    <div className="container mx-auto max-w-4xl px-4 py-10">
+      <h1 className="mb-8 text-center text-3xl font-bold">Choose your plan</h1>
+      <PricingTable />
+    </div>
+  )
+}
+```
+
+- Use shadcn/ui styling for layout consistency.
+- Link to `/pricing` from upgrade prompts and navigation.
+
+## Best Practices
+
+### Required
+- ✅ Always verify plan/feature access **on the server** (Server Actions, Server Components) — never trust client-only checks for enforcement.
+- ✅ Use `has({ plan: "..." })` or `has({ feature: "..." })` from `auth()`.
+- ✅ Provide clear `fallback` content in `<Protect>` so users know how to upgrade.
+- ✅ Link to `/pricing` when showing upgrade prompts.
+
+### Prohibited
+- ❌ Do not enforce billing logic only in Client Components — server must validate.
+- ❌ Do not hardcode plan/feature IDs — use the exact strings: `free_user`, `plus`, `3_deck_limit`, `unlimited_decks`, `ai_flashcard_generation`.
+- ❌ Do not create custom billing logic — use Clerk billing exclusively.
+
+## Clerk Dashboard Configuration
+
+- Plans and features are configured in the [Clerk Dashboard → Billing → Plans](https://dashboard.clerk.com/last-active?path=billing/plans).
+- Ensure `free_user` and `plus` plans exist with the correct features attached.
+- Use **Clerk development gateway** for local testing; connect your **Stripe account** for production.

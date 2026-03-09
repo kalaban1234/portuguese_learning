@@ -11,6 +11,8 @@ import {
 } from "@clerk/nextjs";
 import { ClerkThemeProvider } from "@/components/clerk-theme-provider";
 import { ThemeToggle } from "@/components/theme-toggle";
+import { Button } from "@/components/ui/button";
+import Link from "next/link";
 
 const poppins = Poppins({
   variable: "--font-poppins",
@@ -46,26 +48,32 @@ export default function RootLayout({
             {/* Header with auth buttons - only show on home page */}
             <SignedOut>
               <header className="flex justify-between items-center p-4 border-b bg-background/80 backdrop-blur-sm sticky top-0 z-50">
-                <h1 className="text-xl font-semibold text-foreground">Portuguese Flashcards</h1>
+                <Link href="/" className="text-xl font-semibold text-foreground">Portuguese Flashcards</Link>
                 <div className="flex items-center gap-4">
+                  <Button variant="ghost" size="sm" asChild>
+                    <Link href="/pricing">Pricing</Link>
+                  </Button>
                   <ThemeToggle />
                   <SignInButton mode="modal">
-                    <button className="px-4 py-2 text-sm font-medium text-foreground bg-background border border-input rounded-md hover:bg-accent hover:text-accent-foreground transition-colors">
+                    <Button variant="outline">
                       Sign In
-                    </button>
+                    </Button>
                   </SignInButton>
                   <SignUpButton mode="modal">
-                    <button className="px-4 py-2 text-sm font-medium text-primary-foreground bg-primary rounded-md hover:bg-primary/90 transition-colors">
+                    <Button>
                       Sign Up
-                    </button>
+                    </Button>
                   </SignUpButton>
                 </div>
               </header>
             </SignedOut>
             <SignedIn>
               <header className="flex justify-between items-center p-4 border-b bg-background/80 backdrop-blur-sm sticky top-0 z-50">
-                <a href="/" className="text-xl font-semibold text-foreground hover:text-primary transition-colors">Portuguese Flashcards</a>
+                <Link href="/" className="text-xl font-semibold text-foreground hover:text-primary transition-colors">Portuguese Flashcards</Link>
                 <div className="flex items-center gap-4">
+                  <Button variant="ghost" size="sm" asChild>
+                    <Link href="/pricing">Pricing</Link>
+                  </Button>
                   <ThemeToggle />
                   <UserButton 
                     appearance={{

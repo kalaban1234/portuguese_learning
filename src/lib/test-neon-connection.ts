@@ -9,8 +9,10 @@ if (!DATABASE_URL) {
   process.exit(1);
 }
 
+const connectionString = DATABASE_URL as string;
+
 // Extract host and database from URL for display
-const urlMatch = DATABASE_URL.match(/@([^/]+)\/([^?]+)/);
+const urlMatch = connectionString.match(/@([^/]+)\/([^?]+)/);
 const host = urlMatch ? urlMatch[1] : 'unknown';
 const database = urlMatch ? urlMatch[2] : 'unknown';
 
@@ -20,7 +22,7 @@ async function testConnection() {
   console.log(`🗄️  Database: ${database}\n`);
   
   try {
-    const db = drizzle(DATABASE_URL);
+    const db = drizzle(connectionString);
     
     // Тест 1: Базовое подключение
     console.log('1️⃣ Проверка базового подключения...');
@@ -30,7 +32,7 @@ async function testConnection() {
     // Тест 2: Проверка версии PostgreSQL
     console.log('\n2️⃣ Проверка версии PostgreSQL...');
     const version = await db.execute(sql`SELECT version()`);
-    console.log(`✅ ${version.rows[0].version.split(',')[0]}`);
+    console.log(`✅ ${String(version.rows[0].version).split(',')[0]}`);
     
     // Тест 3: Список существующих таблиц
     console.log('\n3️⃣ Проверка существующих таблиц в схеме public...');
@@ -50,14 +52,14 @@ async function testConnection() {
       console.log('   3. Запустите: npm run db:seed (добавить тестовые планы)');
     } else {
       console.log(`📊 Найдено таблиц: ${tables.rows.length}`);
-      tables.rows.forEach((row: any, index: number) => {
+      tables.rows.forEach((row: Record<string, unknown>, index: number) => {
         console.log(`   ${index + 1}. ${row.table_name} (${row.column_count} колонок)`);
       });
       
       // Проверка таблиц подписок
       console.log('\n4️⃣ Проверка таблиц подписок...');
       const subscriptionTables = ['users', 'workspaces', 'workspace_members', 'clients', 'plans', 'subscriptions', 'usage_counters', 'share_links'];
-      const existingTableNames = tables.rows.map((row: any) => row.table_name);
+      const existingTableNames = tables.rows.map((row: Record<string, unknown>) => row.table_name);
       
       let missingTables = 0;
       subscriptionTables.forEach(tableName => {
@@ -94,8 +96,8 @@ async function testConnection() {
         if (Number(plansCount.rows[0].count) > 0) {
           const plansList = await db.execute(sql`SELECT code, name, price_cents, level FROM plans ORDER BY code`);
           console.log('📋 Список планов:');
-          plansList.rows.forEach((plan: any) => {
-            const price = plan.price_cents ? `€${(plan.price_cents / 100).toFixed(2)}` : 'Free';
+          plansList.rows.forEach((plan: Record<string, unknown>) => {
+            const price = plan.price_cents != null ? `€${(Number(plan.price_cents) / 100).toFixed(2)}` : 'Free';
             console.log(`   • ${plan.code}: ${plan.name} (${price}, ${plan.level})`);
           });
         } else {
@@ -107,25 +109,26 @@ async function testConnection() {
     console.log('\n🎉 Тест подключения завершен успешно!');
     console.log('\n📝 Чтобы использовать это подключение:');
     console.log('   Добавьте в .env файл:');
-    console.log(`   DATABASE_URL="${DATABASE_URL}"`);
+    console.log(`   DATABASE_URL="${connectionString}"`);
     
     return true;
     
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
     console.error('\n❌ Ошибка подключения к Neon:');
     
-    if (error.message.includes('password authentication failed')) {
+    if (typeof message === 'string' && message.includes('password authentication failed')) {
       console.error('🔐 Ошибка: Неверный пароль или пользователь');
-    } else if (error.message.includes('does not exist')) {
+    } else if (typeof message === 'string' && message.includes('does not exist')) {
       console.error('🗄️  Ошибка: База данных не существует');
-    } else if (error.message.includes('timeout') || error.message.includes('ECONNREFUSED')) {
+    } else if (typeof message === 'string' && (message.includes('timeout') || message.includes('ECONNREFUSED'))) {
       console.error('🌐 Ошибка: Не удается подключиться к серверу');
       console.error('   Проверьте интернет соединение');
-    } else if (error.message.includes('SSL')) {
+    } else if (typeof message === 'string' && message.includes('SSL')) {
       console.error('🔒 Ошибка SSL подключения');
     } else {
       console.error('Детали ошибки:');
-      console.error(error.message);
+      console.error(message);
     }
     
     console.error('\n💡 Рекомендации:');

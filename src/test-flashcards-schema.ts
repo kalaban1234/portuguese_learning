@@ -30,7 +30,7 @@ async function testFlashcardsSchema() {
     `)
     
     console.log('📊 Таблицы в схеме flashcards:')
-    tablesCheck.rows.forEach((row: any, index: number) => {
+    tablesCheck.rows.forEach((row: Record<string, unknown>, index: number) => {
       console.log(`${index + 1}. ${row.table_name}`)
     })
     

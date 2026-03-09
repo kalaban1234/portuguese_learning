@@ -16,7 +16,7 @@ async function checkAllSchemas() {
     `)
     
     console.log('📊 Найденные схемы:')
-    schemas.rows.forEach((row: any, index: number) => {
+    schemas.rows.forEach((row: Record<string, unknown>, index: number) => {
       console.log(`${index + 1}. ${row.schema_name}`)
     })
     
@@ -37,7 +37,7 @@ async function checkAllSchemas() {
       if (tables.rows.length === 0) {
         console.log('  (пустая схема)')
       } else {
-        tables.rows.forEach((row: any, index: number) => {
+        tables.rows.forEach((row: Record<string, unknown>, index: number) => {
           console.log(`  ${index + 1}. ${row.table_name}`)
         })
       }

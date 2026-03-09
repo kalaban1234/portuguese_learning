@@ -1,44 +1,44 @@
 // Example usage of Drizzle ORM with your database
 import { db } from './db'
-import { usersTable } from '../db/schema'
+import { decks, cards } from '../db/schema'
 import { eq } from 'drizzle-orm'
 
 // Example functions showing how to use Drizzle ORM
 
-// Create a new user
-export async function createUser(name: string, age: number, email: string) {
-  const result = await db.insert(usersTable).values({
+// Create a new deck
+export async function createDeck(userId: string, name: string, description?: string) {
+  const result = await db.insert(decks).values({
+    userId,
     name,
-    age,
-    email,
+    description,
   }).returning()
-  
+
   return result[0]
 }
 
-// Get all users
-export async function getAllUsers() {
-  return await db.select().from(usersTable)
+// Get all decks for a user
+export async function getDecksByUserId(userId: string) {
+  return await db.select().from(decks).where(eq(decks.userId, userId))
 }
 
-// Get user by ID
-export async function getUserById(id: number) {
-  const result = await db.select().from(usersTable).where(eq(usersTable.id, id))
+// Get deck by ID
+export async function getDeckById(id: number) {
+  const result = await db.select().from(decks).where(eq(decks.id, id))
   return result[0] || null
 }
 
-// Update user age
-export async function updateUserAge(email: string, age: number) {
-  const result = await db
-    .update(usersTable)
-    .set({ age })
-    .where(eq(usersTable.email, email))
-    .returning()
-  
+// Create a card in a deck
+export async function createCard(deckId: number, front: string, back: string) {
+  const result = await db.insert(cards).values({
+    deckId,
+    front,
+    back,
+  }).returning()
+
   return result[0]
 }
 
-// Delete user
-export async function deleteUser(email: string) {
-  return await db.delete(usersTable).where(eq(usersTable.email, email))
+// Get cards for a deck
+export async function getCardsByDeckId(deckId: number) {
+  return await db.select().from(cards).where(eq(cards.deckId, deckId))
 }

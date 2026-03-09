@@ -14,17 +14,46 @@ This Portuguese flashcard learning app MUST follow strict server-side data handl
 npm install zod
 ```
 
-## 1. Data Retrieval - Server Components ONLY
+## Architecture Overview
 
-**CRITICAL**: All data retrieval MUST be done via Server Components, never Client Components.
+All database operations MUST follow this architecture:
+1. **Server Components** call query functions from `db/queries` for data retrieval
+2. **Server Actions** (in `lib/actions`) handle validation and call mutation functions from `db/queries`
+3. **Query Functions** (in `db/queries`) contain all direct database operations using Drizzle
 
-### ✅ CORRECT - Server Component Data Fetching
+**CRITICAL**: Never use Drizzle directly in Server Components or Server Actions. Always use query helper functions.
+
+## 1. Data Retrieval - Query Functions Pattern
+
+**CRITICAL**: All data retrieval MUST be done via query helper functions in `db/queries`, called from Server Components.
+
+### ✅ CORRECT - Query Function in db/queries
 ```typescript
-// app/dashboard/page.tsx (Server Component)
-import { auth } from "@clerk/nextjs/server"
+// db/queries/deck-queries.ts
 import { db } from '@/lib/db'
 import { decks } from '@/db/schema'
 import { eq } from 'drizzle-orm'
+
+export async function getUserDecks(userId: string) {
+  return await db.select().from(decks).where(eq(decks.userId, userId))
+}
+
+export async function getDeckById(deckId: number, userId: string) {
+  const results = await db.select().from(decks)
+    .where(eq(decks.id, deckId))
+    .where(eq(decks.userId, userId))
+    .limit(1)
+  
+  return results[0] || null
+}
+```
+
+### ✅ CORRECT - Server Component Using Query Function
+```typescript
+// app/dashboard/page.tsx (Server Component)
+import { auth } from "@clerk/nextjs/server"
+import { redirect } from "next/navigation"
+import { getUserDecks } from '@/db/queries/deck-queries'
 
 export default async function DashboardPage() {
   const { userId } = await auth()
@@ -32,8 +61,8 @@ export default async function DashboardPage() {
     redirect("/")
   }
 
-  // ✅ CORRECT - Data fetching in Server Component
-  const userDecks = await db.select().from(decks).where(eq(decks.userId, userId))
+  // ✅ CORRECT - Call query function from db/queries
+  const userDecks = await getUserDecks(userId)
   
   return (
     <div>
@@ -42,6 +71,24 @@ export default async function DashboardPage() {
       ))}
     </div>
   )
+}
+```
+
+### ❌ FORBIDDEN - Direct Drizzle Usage in Server Component
+```typescript
+// ❌ NEVER DO THIS - Direct Drizzle in Server Component
+import { db } from '@/lib/db'
+import { decks } from '@/db/schema'
+import { eq } from 'drizzle-orm'
+
+export default async function DashboardPage() {
+  const { userId } = await auth()
+  if (!userId) redirect("/")
+
+  // ❌ FORBIDDEN - Direct Drizzle usage (must use query function)
+  const userDecks = await db.select().from(decks).where(eq(decks.userId, userId))
+  
+  return <div>...</div>
 }
 ```
 
@@ -63,20 +110,51 @@ export default function DashboardPage() {
 }
 ```
 
-## 2. Database Mutations - Server Actions ONLY
+## 2. Database Mutations - Mutation Functions Pattern
 
-**CRITICAL**: All database mutations (INSERT, UPDATE, DELETE) MUST be done via Server Actions, never API routes or Client Components.
+**CRITICAL**: All database mutations (INSERT, UPDATE, DELETE) MUST be done via mutation helper functions in `db/queries`, called from Server Actions.
 
-### ✅ CORRECT - Server Action Pattern
+### ✅ CORRECT - Mutation Functions in db/queries
+```typescript
+// db/queries/deck-mutations.ts
+import { db } from '@/lib/db'
+import { decks } from '@/db/schema'
+import { eq, and } from 'drizzle-orm'
+
+export async function insertDeck(userId: string, name: string, description?: string) {
+  const newDeck = await db.insert(decks).values({
+    userId: userId,
+    name: name,
+    description: description,
+  }).returning()
+  
+  return newDeck[0]
+}
+
+export async function updateDeckById(deckId: number, userId: string, updates: { name?: string; description?: string }) {
+  const updatedDeck = await db.update(decks)
+    .set(updates)
+    .where(and(eq(decks.id, deckId), eq(decks.userId, userId)))
+    .returning()
+  
+  return updatedDeck[0]
+}
+
+export async function deleteDeckById(deckId: number, userId: string) {
+  await db.delete(decks)
+    .where(and(eq(decks.id, deckId), eq(decks.userId, userId)))
+}
+```
+
+### ✅ CORRECT - Server Action Using Mutation Function
 ```typescript
 // lib/actions/deck-actions.ts
 "use server"
 
 import { auth } from "@clerk/nextjs/server"
-import { db } from '@/lib/db'
-import { decks } from '@/db/schema'
 import { z } from 'zod'
 import { revalidatePath } from 'next/cache'
+import { insertDeck, updateDeckById, deleteDeckById } from '@/db/queries/deck-mutations'
 
 // ✅ CORRECT - Zod schema for validation
 const CreateDeckSchema = z.object({
@@ -95,14 +173,15 @@ export async function createDeck(input: CreateDeckInput) {
   // ✅ CORRECT - Validate input with Zod
   const validatedInput = CreateDeckSchema.parse(input)
 
-  const newDeck = await db.insert(decks).values({
-    userId: userId,
-    name: validatedInput.name,
-    description: validatedInput.description,
-  }).returning()
+  // ✅ CORRECT - Call mutation function from db/queries
+  const newDeck = await insertDeck(
+    userId,
+    validatedInput.name,
+    validatedInput.description
+  )
 
   revalidatePath('/dashboard')
-  return newDeck[0]
+  return newDeck
 }
 
 // ✅ CORRECT - Update action
@@ -122,16 +201,18 @@ export async function updateDeck(input: UpdateDeckInput) {
 
   const validatedInput = UpdateDeckSchema.parse(input)
 
-  const updatedDeck = await db.update(decks)
-    .set({
+  // ✅ CORRECT - Call mutation function from db/queries
+  const updatedDeck = await updateDeckById(
+    validatedInput.id,
+    userId,
+    {
       name: validatedInput.name,
       description: validatedInput.description,
-    })
-    .where(and(eq(decks.id, validatedInput.id), eq(decks.userId, userId)))
-    .returning()
+    }
+  )
 
   revalidatePath('/dashboard')
-  return updatedDeck[0]
+  return updatedDeck
 }
 
 // ✅ CORRECT - Delete action
@@ -149,39 +230,36 @@ export async function deleteDeck(input: DeleteDeckInput) {
 
   const validatedInput = DeleteDeckSchema.parse(input)
 
-  await db.delete(decks)
-    .where(and(eq(decks.id, validatedInput.id), eq(decks.userId, userId)))
+  // ✅ CORRECT - Call mutation function from db/queries
+  await deleteDeckById(validatedInput.id, userId)
 
   revalidatePath('/dashboard')
 }
 ```
 
-### ✅ CORRECT - Using Server Actions in Components
+### ❌ FORBIDDEN - Direct Drizzle Usage in Server Action
 ```typescript
-// components/deck-form.tsx
-import { createDeck } from '@/lib/actions/deck-actions'
-import { z } from 'zod'
+// ❌ NEVER DO THIS - Direct Drizzle in Server Action
+"use server"
 
-const FormSchema = z.object({
-  name: z.string().min(1),
-  description: z.string().optional(),
-})
+import { db } from '@/lib/db'
+import { decks } from '@/db/schema'
 
-type FormData = z.infer<typeof FormSchema>
+export async function createDeck(input: CreateDeckInput) {
+  const { userId } = await auth()
+  if (!userId) throw new Error("Unauthorized")
 
-export function DeckForm() {
-  async function handleSubmit(formData: FormData) {
-    "use server"
-    
-    // ✅ CORRECT - Direct server action call
-    await createDeck(formData)
-  }
+  const validatedInput = CreateDeckSchema.parse(input)
 
-  return (
-    <form action={handleSubmit}>
-      {/* form fields */}
-    </form>
-  )
+  // ❌ FORBIDDEN - Direct Drizzle usage (must use mutation function)
+  const newDeck = await db.insert(decks).values({
+    userId: userId,
+    name: validatedInput.name,
+    description: validatedInput.description,
+  }).returning()
+
+  revalidatePath('/dashboard')
+  return newDeck[0]
 }
 ```
 
@@ -196,37 +274,55 @@ export async function POST(request: Request) {
 
 ## 3. Data Validation - Zod Schema REQUIRED
 
-**CRITICAL**: All data validation MUST use Zod schemas with TypeScript types.
+**CRITICAL**: All data validation MUST use Zod schemas with TypeScript types in Server Actions before calling query/mutation functions.
 
 ### ✅ CORRECT - Zod Validation Patterns
 ```typescript
+// lib/schemas/card-schemas.ts
 import { z } from 'zod'
 
 // ✅ CORRECT - Comprehensive validation schemas
-const CardSchema = z.object({
+export const CreateCardSchema = z.object({
   deckId: z.number().int().positive(),
   front: z.string().min(1, "Front text is required").max(1000),
   back: z.string().min(1, "Back text is required").max(1000),
 })
 
-const DeckSchema = z.object({
+export const CreateDeckSchema = z.object({
   name: z.string().min(1, "Name is required").max(255),
   description: z.string().max(1000).optional(),
 })
 
 // ✅ CORRECT - Type inference from schema
-type CardInput = z.infer<typeof CardSchema>
-type DeckInput = z.infer<typeof DeckSchema>
+export type CreateCardInput = z.infer<typeof CreateCardSchema>
+export type CreateDeckInput = z.infer<typeof CreateDeckSchema>
 
-// ✅ CORRECT - Validation in server action
-export async function createCard(input: CardInput) {
+// lib/actions/card-actions.ts
+"use server"
+
+import { auth } from "@clerk/nextjs/server"
+import { CreateCardSchema, type CreateCardInput } from '@/lib/schemas/card-schemas'
+import { insertCard } from '@/db/queries/card-mutations'
+import { revalidatePath } from 'next/cache'
+
+// ✅ CORRECT - Validation in server action, then call mutation function
+export async function createCard(input: CreateCardInput) {
   const { userId } = await auth()
   if (!userId) throw new Error("Unauthorized")
 
-  // ✅ CORRECT - Parse and validate
-  const validatedInput = CardSchema.parse(input)
+  // ✅ CORRECT - Parse and validate with Zod
+  const validatedInput = CreateCardSchema.parse(input)
   
-  // Continue with database operation...
+  // ✅ CORRECT - Call mutation function from db/queries
+  const newCard = await insertCard(
+    validatedInput.deckId,
+    validatedInput.front,
+    validatedInput.back,
+    userId
+  )
+
+  revalidatePath(`/decks/${validatedInput.deckId}`)
+  return newCard
 }
 ```
 
@@ -249,7 +345,11 @@ export async function createDeck(input: any) {
 ```typescript
 "use server"
 
+import { auth } from "@clerk/nextjs/server"
 import { z } from 'zod'
+import { revalidatePath } from 'next/cache'
+import { CreateDeckSchema, type CreateDeckInput } from '@/lib/schemas/deck-schemas'
+import { insertDeck } from '@/db/queries/deck-mutations'
 
 export async function createDeck(input: CreateDeckInput) {
   try {
@@ -260,14 +360,15 @@ export async function createDeck(input: CreateDeckInput) {
 
     const validatedInput = CreateDeckSchema.parse(input)
     
-    const newDeck = await db.insert(decks).values({
-      userId: userId,
-      name: validatedInput.name,
-      description: validatedInput.description,
-    }).returning()
+    // ✅ CORRECT - Call mutation function from db/queries
+    const newDeck = await insertDeck(
+      userId,
+      validatedInput.name,
+      validatedInput.description
+    )
 
     revalidatePath('/dashboard')
-    return { data: newDeck[0], success: true }
+    return { data: newDeck, success: true }
     
   } catch (error) {
     if (error instanceof z.ZodError) {
@@ -284,24 +385,43 @@ export async function createDeck(input: CreateDeckInput) {
 
 ```
 src/
+├── db/
+│   ├── queries/           # Database query/mutation functions (ONLY place for Drizzle usage)
+│   │   ├── deck-queries.ts      # SELECT operations for decks
+│   │   ├── deck-mutations.ts    # INSERT/UPDATE/DELETE for decks
+│   │   ├── card-queries.ts      # SELECT operations for cards
+│   │   ├── card-mutations.ts    # INSERT/UPDATE/DELETE for cards
+│   │   └── index.ts             # Export all query/mutation functions
+│   └── schema.ts          # Drizzle schema definitions
 ├── lib/
-│   ├── actions/           # Server actions directory
+│   ├── actions/           # Server actions (auth + validation + call queries)
 │   │   ├── deck-actions.ts
 │   │   ├── card-actions.ts
 │   │   └── index.ts
-│   ├── schemas/           # Zod schemas directory
+│   ├── schemas/           # Zod validation schemas
 │   │   ├── deck-schemas.ts
 │   │   ├── card-schemas.ts
 │   │   └── index.ts
-│   └── db.ts
+│   └── db.ts              # Database connection
 ├── app/
-│   ├── dashboard/         # Server components for data display
+│   ├── dashboard/         # Server components (call query functions)
 │   └── components/        # Client components for UI only
 ```
+
+### File Responsibilities
+
+- **`db/queries/*.ts`**: ONLY place where Drizzle ORM is used. Contains all database operations.
+- **`lib/actions/*.ts`**: Handle authentication, validation (Zod), and call query/mutation functions.
+- **`lib/schemas/*.ts`**: Define Zod validation schemas and export TypeScript types.
+- **`app/**/page.tsx`**: Server components that call query functions to fetch data.
+- **`app/components/*.tsx`**: Client components for UI (no data fetching).
 
 ## 6. Prohibited Practices
 
 **NEVER DO THESE**:
+- ❌ Use Drizzle ORM outside of `db/queries` directory
+- ❌ Import `db` from `@/lib/db` in Server Components or Server Actions
+- ❌ Directly call `db.select()`, `db.insert()`, `db.update()`, or `db.delete()` outside `db/queries`
 - ❌ Fetch data in Client Components (`"use client"`)
 - ❌ Use API routes for database mutations
 - ❌ Use `FormData` as TypeScript type
@@ -314,17 +434,19 @@ src/
 ## 7. Security Checklist
 
 Before implementing any data operation:
-- [ ] Is data fetching done in Server Component?
-- [ ] Are mutations handled by Server Actions?
-- [ ] Is input validated with Zod schema?
+- [ ] Is data fetching done in Server Component using query function from `db/queries`?
+- [ ] Are mutations handled by Server Actions that call mutation functions from `db/queries`?
+- [ ] Is Drizzle usage ONLY in `db/queries` directory?
+- [ ] Is input validated with Zod schema in Server Actions?
 - [ ] Is TypeScript type inferred from Zod schema?
-- [ ] Is user authentication verified?
-- [ ] Is user data properly filtered by `userId`?
+- [ ] Is user authentication verified in Server Actions?
+- [ ] Is user data properly filtered by `userId` in query/mutation functions?
 - [ ] Are errors handled gracefully?
 
 ## 8. Example Complete Implementation
 
 ```typescript
+// Step 1: Define Zod schemas for validation
 // lib/schemas/deck-schemas.ts
 import { z } from 'zod'
 
@@ -342,15 +464,60 @@ export const UpdateDeckSchema = z.object({
 export type CreateDeckInput = z.infer<typeof CreateDeckSchema>
 export type UpdateDeckInput = z.infer<typeof UpdateDeckSchema>
 
+// Step 2: Create query functions for database operations
+// db/queries/deck-queries.ts
+import { db } from '@/lib/db'
+import { decks } from '@/db/schema'
+import { eq, and } from 'drizzle-orm'
+
+export async function getUserDecks(userId: string) {
+  return await db.select().from(decks).where(eq(decks.userId, userId))
+}
+
+export async function getDeckById(deckId: number, userId: string) {
+  const results = await db.select().from(decks)
+    .where(and(eq(decks.id, deckId), eq(decks.userId, userId)))
+    .limit(1)
+  return results[0] || null
+}
+
+// db/queries/deck-mutations.ts
+import { db } from '@/lib/db'
+import { decks } from '@/db/schema'
+import { eq, and } from 'drizzle-orm'
+
+export async function insertDeck(userId: string, name: string, description?: string) {
+  const newDeck = await db.insert(decks).values({
+    userId: userId,
+    name: name,
+    description: description,
+  }).returning()
+  
+  return newDeck[0]
+}
+
+export async function updateDeckById(deckId: number, userId: string, updates: { name?: string; description?: string }) {
+  const updatedDeck = await db.update(decks)
+    .set(updates)
+    .where(and(eq(decks.id, deckId), eq(decks.userId, userId)))
+    .returning()
+  
+  return updatedDeck[0]
+}
+
+export async function deleteDeckById(deckId: number, userId: string) {
+  await db.delete(decks)
+    .where(and(eq(decks.id, deckId), eq(decks.userId, userId)))
+}
+
+// Step 3: Create server actions that validate and call query functions
 // lib/actions/deck-actions.ts
 "use server"
 
 import { auth } from "@clerk/nextjs/server"
-import { db } from '@/lib/db'
-import { decks } from '@/db/schema'
-import { eq, and } from 'drizzle-orm'
 import { revalidatePath } from 'next/cache'
-import { CreateDeckSchema, UpdateDeckSchema, type CreateDeckInput, type UpdateDeckInput } from '@/lib/schemas/deck-schemas'
+import { CreateDeckSchema, type CreateDeckInput } from '@/lib/schemas/deck-schemas'
+import { insertDeck } from '@/db/queries/deck-mutations'
 
 export async function createDeck(input: CreateDeckInput) {
   const { userId } = await auth()
@@ -358,28 +525,30 @@ export async function createDeck(input: CreateDeckInput) {
 
   const validatedInput = CreateDeckSchema.parse(input)
   
-  const newDeck = await db.insert(decks).values({
-    userId: userId,
-    name: validatedInput.name,
-    description: validatedInput.description,
-  }).returning()
+  // Call mutation function from db/queries
+  const newDeck = await insertDeck(
+    userId,
+    validatedInput.name,
+    validatedInput.description
+  )
 
   revalidatePath('/dashboard')
-  return newDeck[0]
+  return newDeck
 }
 
+// Step 4: Use query functions in Server Components
 // app/dashboard/page.tsx (Server Component)
 import { auth } from "@clerk/nextjs/server"
-import { db } from '@/lib/db'
-import { decks } from '@/db/schema'
-import { eq } from 'drizzle-orm'
+import { redirect } from "next/navigation"
+import { getUserDecks } from '@/db/queries/deck-queries'
 import { DeckForm } from '@/components/deck-form'
 
 export default async function DashboardPage() {
   const { userId } = await auth()
   if (!userId) redirect("/")
 
-  const userDecks = await db.select().from(decks).where(eq(decks.userId, userId))
+  // Call query function from db/queries
+  const userDecks = await getUserDecks(userId)
 
   return (
     <div>
@@ -393,4 +562,15 @@ export default async function DashboardPage() {
 }
 ```
 
-**Remember**: Server Components for data fetching, Server Actions for mutations, Zod for validation, and TypeScript types for everything. This ensures security, performance, and maintainability.
+## Summary: Data Flow Architecture
+
+1. **Server Components** → Call `db/queries/*-queries.ts` → Display data
+2. **User Input** → **Server Actions** (validate with Zod) → Call `db/queries/*-mutations.ts` → Revalidate cache
+3. **Drizzle ORM** → Used ONLY in `db/queries` directory
+
+**Remember**: 
+- Query functions in `db/queries` for ALL database operations
+- Server Components call query functions for data retrieval
+- Server Actions validate input and call mutation functions
+- Zod schemas for validation, TypeScript types for everything
+- This architecture ensures separation of concerns, reusability, testability, security, and maintainability.

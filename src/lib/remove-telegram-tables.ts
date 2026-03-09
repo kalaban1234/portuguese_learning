@@ -25,7 +25,7 @@ async function removeTelegramTables() {
         ORDER BY table_name
       `);
       
-      const existingTables = result.rows.map((row: any) => row.table_name);
+      const existingTables = result.rows.map((row: Record<string, unknown>) => row.table_name);
       
       if (existingTables.length === 0) {
         console.log('ℹ️  Таблицы телеграм бота не найдены - нечего удалять');
@@ -63,7 +63,7 @@ async function removeTelegramTables() {
         console.log('\n✅ Все таблицы телеграм бота успешно удалены!');
       } else {
         console.log('\n⚠️  Некоторые таблицы не удалены:');
-        checkResult.rows.forEach((row: any) => {
+        checkResult.rows.forEach((row: Record<string, unknown>) => {
           console.log(`   • ${row.table_name}`);
         });
       }
@@ -77,7 +77,7 @@ async function removeTelegramTables() {
       `);
       
       console.log('\n📊 Оставшиеся таблицы в базе:');
-      remainingResult.rows.forEach((row: any) => {
+      remainingResult.rows.forEach((row: Record<string, unknown>) => {
         console.log(`   ✅ ${row.table_name}`);
       });
       
@@ -91,9 +91,10 @@ async function removeTelegramTables() {
     
     return true;
     
-  } catch (error: any) {
+  } catch (error: unknown) {
+    const message = error instanceof Error ? error.message : String(error);
     console.error('\n❌ Ошибка при удалении таблиц:');
-    console.error(error.message);
+    console.error(message);
     return false;
   }
 }
